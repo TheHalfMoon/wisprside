@@ -14,7 +14,8 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use wispral_arabic::{
-    extract_protected_entities, tokenize_proclitic_aware, EntityKind, VerbatimTranscript,
+    extract_protected_entities, tokenize_proclitic_aware, EntityKind, NormalizationLevel,
+    NormalizedMatchKey, VerbatimTranscript,
 };
 use wispral_speech::OfflineGlossaryTranslator;
 
@@ -153,6 +154,90 @@ pub fn verify_edit_safety(
     Ok(())
 }
 
+fn is_english_question(text: &str) -> bool {
+    let mut words = text.split_whitespace();
+    let Some(first) = words.next() else {
+        return false;
+    };
+    let word_count = 1 + words.count();
+    if word_count < 3 {
+        return false;
+    }
+    let clean = first
+        .trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '\'' && c != '’')
+        .replace('’', "'")
+        .to_ascii_lowercase();
+    matches!(
+        clean.as_str(),
+        "what"
+            | "what's"
+            | "whats"
+            | "when"
+            | "when's"
+            | "where"
+            | "where's"
+            | "why"
+            | "how"
+            | "how's"
+            | "who"
+            | "who's"
+            | "whom"
+            | "whose"
+            | "which"
+            | "can"
+            | "could"
+            | "should"
+            | "would"
+            | "will"
+            | "did"
+            | "do"
+            | "does"
+            | "is"
+            | "are"
+            | "was"
+            | "were"
+            | "have"
+            | "has"
+            | "had"
+    )
+}
+
+fn is_arabic_question(text: &str) -> bool {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    if words.len() < 3 {
+        return false;
+    }
+    let first_clean = words[0].trim_matches(|c: char| {
+        !wispral_arabic::is_arabic_script(c) && !wispral_arabic::is_arabic_diacritic(c)
+    });
+    if first_clean.is_empty() {
+        return false;
+    }
+    let key = NormalizedMatchKey::from_surface(first_clean, NormalizationLevel::FullMatchFold);
+    let first_key = key.as_key_str();
+    if first_key == "من" {
+        let second_key =
+            NormalizedMatchKey::from_surface(words[1], NormalizationLevel::FullMatchFold);
+        if second_key.as_key_str() == "فضلك" {
+            return false;
+        }
+    }
+    matches!(
+        first_key,
+        "هل" | "متي"
+            | "كيف"
+            | "اين"
+            | "وين"
+            | "وش"
+            | "ايش"
+            | "ليش"
+            | "لماذا"
+            | "كم"
+            | "مين"
+            | "من"
+    )
+}
+
 fn format_clean_dictation(raw: &str, smart_lists: bool) -> String {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -176,11 +261,14 @@ fn format_clean_dictation(raw: &str, smart_lists: bool) -> String {
         out.push(up);
     }
     out.push_str(chars.as_str());
-    if !out.ends_with(['.', '!', '?', '؟', ':', ';', '،'])
-        && !out.contains('`')
-        && out.split_whitespace().count() >= 4
-    {
-        out.push('.');
+    if !out.ends_with(['.', '!', '?', '؟', ':', ';', '،']) && !out.contains('`') {
+        if is_arabic_question(&out) {
+            out.push('؟');
+        } else if is_english_question(&out) {
+            out.push('?');
+        } else if out.split_whitespace().count() >= 4 {
+            out.push('.');
+        }
     }
     out
 }
@@ -296,21 +384,44 @@ fn apply_local_edit(selection: &str, instruction: &str) -> Result<String, String
     Ok(candidate)
 }
 
+fn parse_arabic_mode_name(raw: &str) -> Option<WritingMode> {
+    let trimmed = raw.trim().strip_prefix("وضع ").unwrap_or(raw.trim());
+    let key = NormalizedMatchKey::from_surface(trimmed, NormalizationLevel::FullMatchFold);
+    match key.as_key_str() {
+        "املاء" | "الاملاء" => Some(WritingMode::Dictation),
+        "انشاء" | "الانشاء" | "صياغه" | "الصياغه" => {
+            Some(WritingMode::Compose)
+        }
+        "تحرير" | "التحرير" | "تعديل" | "التعديل" => {
+            Some(WritingMode::Edit)
+        }
+        "ترجمه" | "الترجمه" => Some(WritingMode::Translate),
+        "ملاحظه" | "الملاحظه" | "ملاحظه جانبيه" | "جانبيه" => {
+            Some(WritingMode::Aside)
+        }
+        _ => None,
+    }
+}
+
 fn parse_voice_command(spoken: &str) -> StructuredCommand {
     let trimmed = spoken.trim();
     let unpunct = trimmed
         .trim_end_matches(['.', '!', '?', '؟', '،', ';', '؛'])
         .trim();
     let lower = unpunct.to_ascii_lowercase();
+    let ar_folded = NormalizedMatchKey::from_surface(unpunct, NormalizationLevel::FullMatchFold);
 
     if matches!(
         lower.as_str(),
         "scratch that" | "undo that" | "delete last sentence"
-    ) || unpunct == "احذف الجملة الأخيرة"
-    {
+    ) || matches!(
+        ar_folded.as_key_str(),
+        "احذف الجمله الاخيره" | "احذف اخر جمله" | "امسح اخر جمله"
+    ) {
         return StructuredCommand::ScratchLastSentence;
     }
-    if matches!(lower.as_str(), "new paragraph" | "next paragraph") || unpunct == "فقرة جديدة"
+    if matches!(lower.as_str(), "new paragraph" | "next paragraph")
+        || matches!(ar_folded.as_key_str(), "فقره جديده" | "سطر جديد")
     {
         return StructuredCommand::NewParagraph;
     }
@@ -327,6 +438,19 @@ fn parse_voice_command(spoken: &str) -> StructuredCommand {
             return StructuredCommand::SwitchMode { target_mode };
         }
     }
+    for ar_switch_prefix in [
+        "بدّل إلى وضع ",
+        "بدل إلى وضع ",
+        "بدل الى وضع ",
+        "تبديل إلى وضع ",
+        "تبديل الى وضع ",
+    ] {
+        if let Some(rest) = unpunct.strip_prefix(ar_switch_prefix) {
+            if let Some(target_mode) = parse_arabic_mode_name(rest) {
+                return StructuredCommand::SwitchMode { target_mode };
+            }
+        }
+    }
     for prefix in ["ask agent to ", "tell agent to ", "agent "] {
         if lower.starts_with(prefix) {
             let body = unpunct[prefix.len()..].trim().to_owned();
@@ -335,10 +459,17 @@ fn parse_voice_command(spoken: &str) -> StructuredCommand {
             }
         }
     }
-    if let Some(ar_rest) = unpunct.strip_prefix("اطلب من الوكيل ") {
-        let body = ar_rest.trim().to_owned();
-        if !body.is_empty() {
-            return StructuredCommand::DispatchToAgent { prompt: body };
+    for ar_prefix in [
+        "اطلب من الوكيل ",
+        "قل للوكيل ",
+        "شغّل الوكيل ",
+        "شغل الوكيل ",
+    ] {
+        if let Some(ar_rest) = unpunct.strip_prefix(ar_prefix) {
+            let body = ar_rest.trim().to_owned();
+            if !body.is_empty() {
+                return StructuredCommand::DispatchToAgent { prompt: body };
+            }
         }
     }
     if lower.starts_with("code block ") {
@@ -629,5 +760,138 @@ mod tests {
 
         assert!(verify_edit_safety("Please don't merge #160", "shorten", "Merge #160").is_err());
         assert!(verify_edit_safety("ولن ندمج #160", "اختصر", "ندمج #160").is_err());
+    }
+
+    #[test]
+    fn english_and_gulf_arabic_questions_code_switching_and_terminal_safety() {
+        // English 3+ word question -> `?`
+        let en_q = execute_writing_mode(&ModeExecutionRequest {
+            mode: WritingMode::Dictation,
+            spoken_transcript: "how are the unit tests passing today".into(),
+            selected_text: None,
+            target_language: None,
+            app_category: AppCategory::Notes,
+            tone: ToneStyle::ConciseConversational,
+        })
+        .unwrap();
+        assert_eq!(en_q.output_text, "How are the unit tests passing today?");
+
+        // MSA & Saudi/Gulf Arabic questions -> `؟`
+        for prompt in [
+            "هل الخادم المحلي يعمل الآن",
+            "وش صار في طلب العميل",
+            "ليش الاختبار فشل أمس",
+            "وين نحفظ ملفات النماذج",
+            "متى نطلق الإصدار الجديد",
+        ] {
+            let res = execute_writing_mode(&ModeExecutionRequest {
+                mode: WritingMode::Dictation,
+                spoken_transcript: prompt.into(),
+                selected_text: None,
+                target_language: None,
+                app_category: AppCategory::Chat,
+                tone: ToneStyle::ConciseConversational,
+            })
+            .unwrap();
+            assert!(
+                res.output_text.ends_with('؟'),
+                "expected Arabic question mark for `{prompt}`, got `{}`",
+                res.output_text
+            );
+        }
+
+        // `"من فضلك ..."` stays declarative rather than becoming a question
+        let polite_req = execute_writing_mode(&ModeExecutionRequest {
+            mode: WritingMode::Dictation,
+            spoken_transcript: "من فضلك افتح ملف الإعدادات".into(),
+            selected_text: None,
+            target_language: None,
+            app_category: AppCategory::Chat,
+            tone: ToneStyle::Professional,
+        })
+        .unwrap();
+        assert!(polite_req.output_text.ends_with('.'));
+
+        // Terminal preserves exact command casing & adds zero trailing period or `?`
+        let term = execute_writing_mode(&ModeExecutionRequest {
+            mode: WritingMode::Dictation,
+            spoken_transcript: "what is cargo test --lib output".into(),
+            selected_text: None,
+            target_language: None,
+            app_category: AppCategory::Terminal,
+            tone: ToneStyle::TechnicalCodeAware,
+        })
+        .unwrap();
+        assert_eq!(term.output_text, "what is cargo test --lib output");
+
+        // Code-backtick line stays untouched without adding punctuation
+        let code_line = execute_writing_mode(&ModeExecutionRequest {
+            mode: WritingMode::Dictation,
+            spoken_transcript: "run `cargo test --lib` right now".into(),
+            selected_text: None,
+            target_language: None,
+            app_category: AppCategory::Ide,
+            tone: ToneStyle::TechnicalCodeAware,
+        })
+        .unwrap();
+        assert!(!code_line.output_text.ends_with('.'));
+
+        // Arabic & Gulf voice commands + code-switched agent dispatch
+        let scratch = execute_writing_mode(&ModeExecutionRequest {
+            mode: WritingMode::Command,
+            spoken_transcript: "احذف آخر جملة".into(),
+            selected_text: None,
+            target_language: None,
+            app_category: AppCategory::Ide,
+            tone: ToneStyle::TechnicalCodeAware,
+        })
+        .unwrap();
+        assert_eq!(
+            scratch.structured_command,
+            Some(StructuredCommand::ScratchLastSentence)
+        );
+
+        let nl = execute_writing_mode(&ModeExecutionRequest {
+            mode: WritingMode::Command,
+            spoken_transcript: "سطر جديد".into(),
+            selected_text: None,
+            target_language: None,
+            app_category: AppCategory::Document,
+            tone: ToneStyle::StructuredProse,
+        })
+        .unwrap();
+        assert_eq!(nl.structured_command, Some(StructuredCommand::NewParagraph));
+
+        let ar_agent = execute_writing_mode(&ModeExecutionRequest {
+            mode: WritingMode::Command,
+            spoken_transcript: "شغّل الوكيل inspect pull request #170".into(),
+            selected_text: None,
+            target_language: None,
+            app_category: AppCategory::Ide,
+            tone: ToneStyle::TechnicalCodeAware,
+        })
+        .unwrap();
+        assert_eq!(
+            ar_agent.structured_command,
+            Some(StructuredCommand::DispatchToAgent {
+                prompt: "inspect pull request #170".into()
+            })
+        );
+
+        let ar_switch = execute_writing_mode(&ModeExecutionRequest {
+            mode: WritingMode::Command,
+            spoken_transcript: "بدّل إلى وضع الترجمة".into(),
+            selected_text: None,
+            target_language: None,
+            app_category: AppCategory::Ide,
+            tone: ToneStyle::TechnicalCodeAware,
+        })
+        .unwrap();
+        assert_eq!(
+            ar_switch.structured_command,
+            Some(StructuredCommand::SwitchMode {
+                target_mode: WritingMode::Translate
+            })
+        );
     }
 }

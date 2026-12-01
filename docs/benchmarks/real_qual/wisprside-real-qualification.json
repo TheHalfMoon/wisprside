@@ -1,0 +1,286 @@
+{
+  "schema_version": "wispral.wisprside_real_qualification.v1",
+  "generated_at_utc": "2026-12-01T23:04:54Z",
+  "pillar": "WisprSide",
+  "environment": {
+    "os": "nt",
+    "binary_target": "handy.exe (portable mode + dynamic backends)",
+    "staged_runtime_dlls": 13,
+    "registered_compute_devices": [
+      {
+        "index": 0,
+        "kind": "vulkan",
+        "name": "Intel(R) UHD Graphics",
+        "vram": "8052MB"
+      },
+      {
+        "index": 1,
+        "kind": "cpu",
+        "name": "13th Gen Intel(R) Core(TM) i5-13420H",
+        "vram": "16105MB"
+      }
+    ],
+    "discovered_asr_model": {
+      "id": "ggml-tiny",
+      "filename": "ggml-tiny.bin",
+      "size_mb": 74,
+      "is_custom": true
+    }
+  },
+  "native_transcribe_cpp_qualification": {
+    "summary": {
+      "total_clips": 10,
+      "en_human_mean_wer": 0.1007,
+      "ar_eg_fleurs_mean_wer": 0.6146,
+      "ar_eg_fleurs_mean_cer": 0.2134,
+      "median_warm_ms": 750.0,
+      "p95_warm_ms": 1219.0,
+      "median_rtf": 10.514,
+      "max_peak_tree_rss_mb": 202.65,
+      "note": "ggml-tiny.bin is the compact baseline weight for CPU qualification; dialectal FLEURS ar_eg WER is reported unvarnished alongside stronger EN accuracy."
+    },
+    "backend_comparison": {
+      "clip_id": "en-human-01",
+      "cpu": {
+        "bound_backend": "CPU",
+        "load_ms": 462,
+        "warm_best_ms": 690,
+        "rtf": 8.486,
+        "peak_tree_rss_mb": 201.25
+      },
+      "vulkan": {
+        "bound_backend": "Vulkan0",
+        "load_ms": 482,
+        "best_ms": 571,
+        "rtf": 10.254,
+        "peak_tree_rss_mb": 221.21
+      }
+    },
+    "clips": [
+      {
+        "id": "en-human-01",
+        "language": "en",
+        "variety": "clean",
+        "evidence_class": "REAL_HUMAN_PUBLIC_CLIP",
+        "reference_text": "MISTER QUILTER IS THE APOSTLE OF THE MIDDLE CLASSES AND WE ARE GLAD TO WELCOME HIS GOSPEL",
+        "hypothesis_text": "Mr. Quilter is the apostle of the middle classes and we are glad to welcome his gospel.",
+        "wer": 0.0588,
+        "cer": 0.0449,
+        "audio_secs": 5.855,
+        "bound_backend": "CPU",
+        "cold_load_ms": 462,
+        "transcribe_runs_ms": [690, 742],
+        "warm_best_ms": 690,
+        "rtf": 8.486,
+        "peak_tree_rss_mb": 201.25
+      },
+      {
+        "id": "en-human-02",
+        "language": "en",
+        "variety": "clean",
+        "evidence_class": "REAL_HUMAN_PUBLIC_CLIP",
+        "reference_text": "NOR IS MISTER QUILTER'S MANNER LESS INTERESTING THAN HIS MATTER",
+        "hypothesis_text": "Nor is Mr. Quilters' manner less interesting than his matter.",
+        "wer": 0.2727,
+        "cer": 0.0794,
+        "audio_secs": 4.815,
+        "bound_backend": "CPU",
+        "cold_load_ms": 422,
+        "transcribe_runs_ms": [541, 525],
+        "warm_best_ms": 525,
+        "rtf": 9.171,
+        "peak_tree_rss_mb": 200.6
+      },
+      {
+        "id": "en-human-03",
+        "language": "en",
+        "variety": "clean",
+        "evidence_class": "REAL_HUMAN_PUBLIC_CLIP",
+        "reference_text": "HE TELLS US THAT AT THIS FESTIVE SEASON OF THE YEAR WITH CHRISTMAS AND ROAST BEEF LOOMING BEFORE US SIMILES DRAWN FROM EATING AND ITS RESULTS OCCUR MOST READILY TO THE MIND",
+        "hypothesis_text": "He tells us that at this festive season of the year with Christmas and roast beef looming before us, similarly drawn from eating and its results occur most readily to the mind.",
+        "wer": 0.0312,
+        "cer": 0.0233,
+        "audio_secs": 12.485,
+        "bound_backend": "CPU",
+        "cold_load_ms": 417,
+        "transcribe_runs_ms": [753, 745],
+        "warm_best_ms": 745,
+        "rtf": 16.758,
+        "peak_tree_rss_mb": 202.63
+      },
+      {
+        "id": "en-human-04",
+        "language": "en",
+        "variety": "clean",
+        "evidence_class": "REAL_HUMAN_PUBLIC_CLIP",
+        "reference_text": "HE HAS GRAVE DOUBTS WHETHER SIR FREDERICK LEIGHTON'S WORK IS REALLY GREEK AFTER ALL AND CAN DISCOVER IN IT BUT LITTLE OF ROCKY ITHACA",
+        "hypothesis_text": "He has grave doubts whether Sir Frederick Layton's work is really Greek after all and can discover in it but little of Rocky Ithaca.",
+        "wer": 0.04,
+        "cer": 0.0301,
+        "audio_secs": 9.9,
+        "bound_backend": "CPU",
+        "cold_load_ms": 461,
+        "transcribe_runs_ms": [620, 614],
+        "warm_best_ms": 614,
+        "rtf": 16.124,
+        "peak_tree_rss_mb": 201.52
+      },
+      {
+        "id": "ar-eg-fleurs-01",
+        "language": "ar",
+        "variety": "ar-EG",
+        "evidence_class": "REAL_HUMAN_PUBLIC_CLIP",
+        "reference_text": "تشكلت في المحيط الأطلسي اليوم عاشر عاصفة مُسماة لموسم الأعاصير الأطلسية، العاصفة شبه الاستوائية جيري.",
+        "hypothesis_text": "داشكتلت في المهيد الأطلاص اليوم عشرة عوسفة مسمي لموسي ملعصر الأطلاصية العوسفة شبه الاستوائية الجري",
+        "wer": 0.7333,
+        "cer": 0.2626,
+        "audio_secs": 8.16,
+        "bound_backend": "CPU",
+        "cold_load_ms": 444,
+        "transcribe_runs_ms": [899, 866],
+        "warm_best_ms": 866,
+        "rtf": 9.423,
+        "peak_tree_rss_mb": 201.41
+      },
+      {
+        "id": "ar-eg-fleurs-02",
+        "language": "ar",
+        "variety": "ar-EG",
+        "evidence_class": "REAL_HUMAN_PUBLIC_CLIP",
+        "reference_text": "تغادر الحافلات المحطة الداخلية بين المناطق (عبر النهر) في خلال اليوم على الرغم من أن معظمها وخاصة المتجهة منها إلى الشرق وجاكار/بومثانج تغادر بين 06:30 و 07:30.",
+        "hypothesis_text": "تغادر حثلات المحطة دخلية بين المنوتق عبر النهر في خلال اليوم على الرغم من أننا معظمها وخصة المتغة منها إلى الشرق وجاكارة بومثان تغادر بين ستو تلاتين وسبعة وتلاتين",
+        "wer": 0.4333,
+        "cer": 0.2293,
+        "audio_secs": 14.16,
+        "bound_backend": "CPU",
+        "cold_load_ms": 411,
+        "transcribe_runs_ms": [1746, 1219],
+        "warm_best_ms": 1219,
+        "rtf": 11.616,
+        "peak_tree_rss_mb": 202.32
+      },
+      {
+        "id": "ar-eg-fleurs-03",
+        "language": "ar",
+        "variety": "ar-EG",
+        "evidence_class": "REAL_HUMAN_PUBLIC_CLIP",
+        "reference_text": "يتمُّ دعْم التعلُّم التفاعليّ في البرنامج داخليًا ويهدف إلى طرح الأسئلة والتحفيز وشرح الإجراءاتِ التي قد يكون من الصعب على الطالب التعامل معها بمفرده.",
+        "hypothesis_text": "يتم مدام التعالل من التفعلي في البرنامج داخلياً ويهدف إلى طرح العسئلة والتحفز وشارح الإجراطة التي قديقون من الصابعة الطالب اتعام المعهاب مفرده",
+        "wer": 0.625,
+        "cer": 0.1773,
+        "audio_secs": 16.02,
+        "bound_backend": "CPU",
+        "cold_load_ms": 338,
+        "transcribe_runs_ms": [1039, 1127],
+        "warm_best_ms": 1039,
+        "rtf": 15.419,
+        "peak_tree_rss_mb": 202.65
+      },
+      {
+        "id": "ar-eg-fleurs-04",
+        "language": "ar",
+        "variety": "ar-EG",
+        "evidence_class": "REAL_HUMAN_PUBLIC_CLIP",
+        "reference_text": "نصنع بيوتنا وملابسنا من النباتات . معظم الطعام الذي نتناوله من النباتات كذلك. بدون النباتات، لا يمكن للحيوانات البقاء.",
+        "hypothesis_text": "نسنا بيوتنا وملا بسنا من النباتات مرزمت عام الذين تناثوا له من النباتات كذلك بدون النباتات لا يمكن الحياة ونات البقاب",
+        "wer": 0.6667,
+        "cer": 0.1842,
+        "audio_secs": 10.7,
+        "bound_backend": "CPU",
+        "cold_load_ms": 318,
+        "transcribe_runs_ms": [922, 1438],
+        "warm_best_ms": 922,
+        "rtf": 11.605,
+        "peak_tree_rss_mb": 201.62
+      },
+      {
+        "id": "piper-en-dev-01",
+        "language": "en",
+        "variety": "en-US",
+        "evidence_class": "LOCAL_NEURAL_TTS_FIXTURE",
+        "reference_text": "Open project WisprSide and run cargo test without auto submit.",
+        "hypothesis_text": "Open Project Whisper Side and Run Cargo Test without Autosubmit.",
+        "wer": 0.4,
+        "cer": 0.0656,
+        "audio_secs": 4.272,
+        "bound_backend": "CPU",
+        "cold_load_ms": 429,
+        "transcribe_runs_ms": [538, 538],
+        "warm_best_ms": 538,
+        "rtf": 7.941,
+        "peak_tree_rss_mb": 200.58
+      },
+      {
+        "id": "piper-ar-msa-01",
+        "language": "ar",
+        "variety": "ar-MSA",
+        "evidence_class": "LOCAL_NEURAL_TTS_FIXTURE",
+        "reference_text": "مرحبا نريد اختبار التفريغ الصوتي العربي على المعالج المحلي",
+        "hypothesis_text": "مرحباً نوريد اختبار التفرير الصوتية العربية على المعالج المحالي",
+        "wer": 0.5556,
+        "cer": 0.0862,
+        "audio_secs": 6.629,
+        "bound_backend": "CPU",
+        "cold_load_ms": 445,
+        "transcribe_runs_ms": [957, 755],
+        "warm_best_ms": 755,
+        "rtf": 8.781,
+        "peak_tree_rss_mb": 200.97
+      }
+    ]
+  },
+  "rust_and_wasapi_qualification": {
+    "cargo_test_lib_passed": 346,
+    "cargo_test_lib_failed": 0,
+    "cargo_test_lib_ignored": 18,
+    "wasapi_and_permissions": {
+      "input_device_count": 1,
+      "input_enumeration_ok": true,
+      "mic_permission": "allowed",
+      "output_device_count": 1,
+      "output_enumeration_ok": true,
+      "supported": true
+    }
+  },
+  "frontend_and_playwright_qualification": {
+    "check_translations": {
+      "ok": true,
+      "duration_ms": 229.57
+    },
+    "check_model_languages": {
+      "ok": true,
+      "duration_ms": 352.38
+    },
+    "check_catalog": {
+      "ok": true,
+      "duration_ms": 147.14
+    },
+    "test_keyboard": {
+      "ok": true,
+      "duration_ms": 153.42
+    },
+    "lint": {
+      "ok": true,
+      "duration_ms": 9248.79
+    },
+    "build": {
+      "ok": true,
+      "duration_ms": 36085.13
+    },
+    "test_playwright": {
+      "ok": true,
+      "duration_ms": 43464.23,
+      "passed_tests": 5
+    }
+  },
+  "not_measured_or_release_gates": {
+    "live_human_room_mic_dictation_panel": {
+      "status": "RELEASE_GATE_TARGET (NOT_MEASURED)",
+      "reason": "Human acoustic room-microphone dictation accuracy requires a live human speaker cohort across real noisy environments."
+    },
+    "live_cross_app_desktop_typing_study": {
+      "status": "RELEASE_GATE_TARGET (NOT_MEASURED)",
+      "reason": "End-to-end daily-driver keystroke injection across external GUI desktop windows requires an interactive human desktop session; target-binding refusal matrix & Playwright journeys are verified automatically instead."
+    }
+  }
+}
