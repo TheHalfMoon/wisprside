@@ -130,6 +130,7 @@ export const IntelligenceModes: React.FC = () => {
         if (selectedMode === "aside") {
           const m = await commands.getMemoryBundleCmd();
           if (m.status === "ok") setMemory(m.data);
+          else setMemoryError(m.error);
         }
       } else {
         setModeError(res.error);

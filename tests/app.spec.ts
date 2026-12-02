@@ -1,12 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-function buildTauriMockInitScript(opts?: {
-  micAccess?: "allowed" | "denied";
-  failWritingMode?: boolean;
-}) {
-  const micAccess = opts?.micAccess ?? "allowed";
-  const failWritingMode = opts?.failWritingMode ?? false;
-
+function buildTauriMockInitScript() {
   return ({
     micAccessArg,
     failWritingModeArg,
@@ -92,21 +86,20 @@ function buildTauriMockInitScript(opts?: {
         name: "Whisper Tiny",
         description: "Fast local multilingual GGUF model.",
         filename: "whisper-tiny-Q8_0.gguf",
-        url: null,
+        source: "Local",
         size_mb: 75,
         is_downloaded: true,
         is_downloading: false,
         partial_size: 0,
-        is_directory: false,
-        engine_type: "Whisper",
         accuracy_score: 0.65,
         speed_score: 0.95,
         supports_translation: true,
         is_recommended: true,
         supported_languages: ["en", "ar"],
         supports_language_selection: true,
-        supports_streaming: false,
         is_custom: false,
+        supports_streaming: false,
+        supports_language_detection: true,
       },
     ];
 
@@ -260,7 +253,16 @@ function buildTauriMockInitScript(opts?: {
               desktop_app_access: micAccessArg,
             };
           case "get_secure_input_status":
-            return { active: false, process_name: null };
+            return {
+              enabled: false,
+              sustained: false,
+              culprit_pid: null,
+              culprit_name: null,
+              fallback_active: false,
+              covered_bindings: [],
+              degraded_bindings: [],
+              uncovered_bindings: [],
+            };
           case "initialize_enigo":
           case "initialize_shortcuts":
           case "show_main_window_command":
@@ -522,13 +524,10 @@ test.describe("WisprSide App", () => {
     const pageErrors: string[] = [];
     page.on("pageerror", (err) => pageErrors.push(err.message));
 
-    await page.addInitScript(
-      buildTauriMockInitScript({ micAccess: "denied" }),
-      {
-        micAccessArg: "denied",
-        failWritingModeArg: false,
-      },
-    );
+    await page.addInitScript(buildTauriMockInitScript(), {
+      micAccessArg: "denied",
+      failWritingModeArg: false,
+    });
     await page.goto("/");
 
     await expect(
@@ -649,10 +648,10 @@ test.describe("WisprSide App", () => {
     );
 
     // Simulated IPC failure surfaces cleanly without unhandled pageerror
-    await page.addInitScript(
-      buildTauriMockInitScript({ failWritingMode: true }),
-      { micAccessArg: "allowed", failWritingModeArg: true },
-    );
+    await page.addInitScript(buildTauriMockInitScript(), {
+      micAccessArg: "allowed",
+      failWritingModeArg: true,
+    });
     await page.reload();
     await page.getByText("Intelligence", { exact: true }).click();
     await page.getByTestId("run-mode-preview-btn").click();

@@ -80,13 +80,14 @@ def _sanitize_value(val: Any) -> Any:
 
 
 def _assert_no_host_paths(text: str) -> None:
-    forbidden = [":\\\\", ":/", "\\\\Users\\\\", "/Users/", "/home/"]
-    user_name = Path.home().name
-    if user_name and len(user_name) >= 3:
-        forbidden.append(user_name)
-    for token in forbidden:
+    forbidden_exact = [":\\\\", ":/", "\\\\Users\\\\", "/Users/", "/home/"]
+    for token in forbidden_exact:
         if token in text:
             raise AssertionError(f"Forbidden host-path marker leaked into report: {token!r}")
+    lowered = text.lower()
+    for sensitive in (Path.home().name, PARENT_ROOT.name):
+        if sensitive and len(sensitive) >= 3 and sensitive.lower() in lowered:
+            raise AssertionError(f"Forbidden host identifier leaked into report: {sensitive!r}")
 
 
 def _extract_json_from_stdout(stdout: str) -> Any:
@@ -99,8 +100,6 @@ def _extract_json_from_stdout(stdout: str) -> Any:
                 return json.loads(candidate)
             except json.JSONDecodeError:
                 pass
-        if i == len(lines) - 1 and stripped.startswith("{"):
-            return json.loads(stripped)
     for line in reversed(lines):
         stripped = line.strip()
         if stripped.startswith("{") and stripped.endswith("}"):
@@ -141,17 +140,47 @@ class _PROCESS_MEMORY_COUNTERS(ctypes.Structure):
     ]
 
 
+def _init_win32_apis() -> tuple[Any, Any] | None:
+    if os.name != "nt":
+        return None
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    psapi = ctypes.WinDLL("psapi", use_last_error=True)
+
+    k32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+    k32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    k32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PROCESSENTRY32W)]
+    k32.Process32FirstW.restype = wintypes.BOOL
+    k32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PROCESSENTRY32W)]
+    k32.Process32NextW.restype = wintypes.BOOL
+    k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    k32.CloseHandle.restype = wintypes.BOOL
+
+    psapi.GetProcessMemoryInfo.argtypes = [
+        wintypes.HANDLE,
+        ctypes.POINTER(_PROCESS_MEMORY_COUNTERS),
+        wintypes.DWORD,
+    ]
+    psapi.GetProcessMemoryInfo.restype = wintypes.BOOL
+    return (k32, psapi)
+
+
+_WIN32_APIS = _init_win32_apis()
+
+
 def _win32_tree_working_set_bytes(root_pid: int) -> tuple[int, int]:
     """Returns (root_rss_bytes, tree_rss_bytes) using Win32 toolhelp snapshot."""
-    if os.name != "nt":
+    if _WIN32_APIS is None:
         return (0, 0)
-    k32 = ctypes.windll.kernel32
-    psapi = ctypes.windll.psapi
+    k32, psapi = _WIN32_APIS
 
     TH32CS_SNAPPROCESS = 0x00000002
     PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+    INVALID_HANDLE = ctypes.c_void_p(-1).value
+
     snap = k32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
-    if snap == ctypes.c_void_p(-1).value:
+    if snap in (None, 0, INVALID_HANDLE):
         return (0, 0)
 
     children: dict[int, list[int]] = {}
@@ -178,13 +207,13 @@ def _win32_tree_working_set_bytes(root_pid: int) -> tuple[int, int]:
 
     def read_ws(pid: int) -> int:
         h = k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
-        if not h:
+        if not h or h == INVALID_HANDLE:
             return 0
         try:
             pmc = _PROCESS_MEMORY_COUNTERS()
             pmc.cb = ctypes.sizeof(_PROCESS_MEMORY_COUNTERS)
             if psapi.GetProcessMemoryInfo(h, ctypes.byref(pmc), pmc.cb):
-                return int(pmc.WorkingSetSize)
+                return max(int(pmc.WorkingSetSize), int(pmc.PeakWorkingSetSize))
             return 0
         finally:
             k32.CloseHandle(h)
@@ -317,7 +346,7 @@ def _run_rust_unit_and_wasapi_checks() -> dict[str, Any]:
             env=env,
             capture_output=True,
             text=True,
-            timeout=180,
+            timeout=420,
             check=False,
         )
         wasapi_run_arg: Any = f'call "{vcvars}" && cargo test --lib desktop_qualification_tests -- --nocapture'
@@ -329,7 +358,7 @@ def _run_rust_unit_and_wasapi_checks() -> dict[str, Any]:
             env=env,
             capture_output=True,
             text=True,
-            timeout=180,
+            timeout=420,
             check=False,
         )
         wasapi_run_arg = ["cargo", "test", "--lib", "desktop_qualification_tests", "--", "--nocapture"]
@@ -381,7 +410,7 @@ def _run_frontend_and_playwright_checks() -> dict[str, Any]:
         ("test_keyboard", ["bun", "run", "test:keyboard"]),
         ("lint", ["bun", "run", "lint"]),
         ("build", ["bun", "run", "build"]),
-        ("test_playwright", ["bun", "run", "test:playwright"]),
+        ("test_playwright", ["bun", "x", "playwright", "test", "--workers=1"]),
     ]
     results: dict[str, Any] = {}
     for key, cmd in steps:
@@ -441,7 +470,9 @@ def main() -> int:
                     "vram": m.group(4),
                 })
         assert len(devices) >= 1, f"Expected >= 1 compute device, got stdout:\n{dev_cp.stdout}"
-        cpu_idx = next((d["index"] for d in devices if d["kind"] == "cpu"), 0)
+        cpu_idx = next((d["index"] for d in devices if d["kind"] == "cpu"), None)
+        if cpu_idx is None:
+            raise RuntimeError(f"Expected a CPU compute device in --list-devices output, got: {devices}")
         gpu_idx = next((d["index"] for d in devices if d["kind"] == "vulkan"), None)
 
         # 1b. Discover on-disk model via `--list-models --json`

@@ -155,18 +155,19 @@ pub fn verify_edit_safety(
 }
 
 fn is_english_question(text: &str) -> bool {
-    let mut words = text.split_whitespace();
-    let Some(first) = words.next() else {
-        return false;
-    };
-    let word_count = 1 + words.count();
-    if word_count < 3 {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    if words.len() < 3 {
         return false;
     }
-    let clean = first
-        .trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '\'' && c != '’')
-        .replace('’', "'")
-        .to_ascii_lowercase();
+    let clean_tok = |raw: &str| {
+        raw.trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '\'' && c != '’')
+            .replace('’', "'")
+            .to_ascii_lowercase()
+    };
+    let clean = clean_tok(words[0]);
+    if clean == "do" && matches!(clean_tok(words[1]).as_str(), "not") {
+        return false;
+    }
     matches!(
         clean.as_str(),
         "what"
@@ -207,18 +208,26 @@ fn is_arabic_question(text: &str) -> bool {
     if words.len() < 3 {
         return false;
     }
-    let first_clean = words[0].trim_matches(|c: char| {
-        !wispral_arabic::is_arabic_script(c) && !wispral_arabic::is_arabic_diacritic(c)
-    });
+    fn strip_ar(raw: &str) -> &str {
+        raw.trim_matches(|c: char| {
+            (!wispral_arabic::is_arabic_script(c) && !wispral_arabic::is_arabic_diacritic(c))
+                || matches!(c, '\u{060C}' | '\u{061B}' | '\u{061F}' | '\u{0640}')
+        })
+    }
+    let first_clean = strip_ar(words[0]);
     if first_clean.is_empty() {
         return false;
     }
     let key = NormalizedMatchKey::from_surface(first_clean, NormalizationLevel::FullMatchFold);
     let first_key = key.as_key_str();
     if first_key == "من" {
+        let second_clean = strip_ar(words[1]);
         let second_key =
-            NormalizedMatchKey::from_surface(words[1], NormalizationLevel::FullMatchFold);
-        if second_key.as_key_str() == "فضلك" {
+            NormalizedMatchKey::from_surface(second_clean, NormalizationLevel::FullMatchFold);
+        if matches!(
+            second_key.as_key_str(),
+            "فضلك" | "المهم" | "الضروري" | "الافضل"
+        ) {
             return false;
         }
     }
@@ -396,6 +405,7 @@ fn parse_arabic_mode_name(raw: &str) -> Option<WritingMode> {
             Some(WritingMode::Edit)
         }
         "ترجمه" | "الترجمه" => Some(WritingMode::Translate),
+        "امر" | "الامر" | "اوامر" | "الاوامر" => Some(WritingMode::Command),
         "ملاحظه" | "الملاحظه" | "ملاحظه جانبيه" | "جانبيه" => {
             Some(WritingMode::Aside)
         }
@@ -431,6 +441,7 @@ fn parse_voice_command(spoken: &str) -> StructuredCommand {
             "compose" => Some(WritingMode::Compose),
             "edit" => Some(WritingMode::Edit),
             "translate" => Some(WritingMode::Translate),
+            "command" => Some(WritingMode::Command),
             "aside" | "note" => Some(WritingMode::Aside),
             _ => None,
         };
@@ -441,8 +452,11 @@ fn parse_voice_command(spoken: &str) -> StructuredCommand {
     for ar_switch_prefix in [
         "بدّل إلى وضع ",
         "بدل إلى وضع ",
+        "بدّل إلي وضع ",
+        "بدل إلي وضع ",
         "بدل الى وضع ",
         "تبديل إلى وضع ",
+        "تبديل إلي وضع ",
         "تبديل الى وضع ",
     ] {
         if let Some(rest) = unpunct.strip_prefix(ar_switch_prefix) {
@@ -461,6 +475,7 @@ fn parse_voice_command(spoken: &str) -> StructuredCommand {
     }
     for ar_prefix in [
         "اطلب من الوكيل ",
+        "أطلب من الوكيل ",
         "قل للوكيل ",
         "شغّل الوكيل ",
         "شغل الوكيل ",
@@ -800,10 +815,10 @@ mod tests {
             );
         }
 
-        // `"من فضلك ..."` stays declarative rather than becoming a question
+        // `"من فضلك، ..."` and `"do not ..."` stay declarative statements rather than questions
         let polite_req = execute_writing_mode(&ModeExecutionRequest {
             mode: WritingMode::Dictation,
-            spoken_transcript: "من فضلك افتح ملف الإعدادات".into(),
+            spoken_transcript: "من فضلك، افتح ملف الإعدادات الآن".into(),
             selected_text: None,
             target_language: None,
             app_category: AppCategory::Chat,
@@ -811,6 +826,17 @@ mod tests {
         })
         .unwrap();
         assert!(polite_req.output_text.ends_with('.'));
+
+        let en_imp = execute_writing_mode(&ModeExecutionRequest {
+            mode: WritingMode::Dictation,
+            spoken_transcript: "do not merge this without checks".into(),
+            selected_text: None,
+            target_language: None,
+            app_category: AppCategory::Chat,
+            tone: ToneStyle::Professional,
+        })
+        .unwrap();
+        assert!(en_imp.output_text.ends_with('.'));
 
         // Terminal preserves exact command casing & adds zero trailing period or `?`
         let term = execute_writing_mode(&ModeExecutionRequest {
