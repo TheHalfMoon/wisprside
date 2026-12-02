@@ -116,87 +116,112 @@ export const IntelligenceModes: React.FC = () => {
 
   const handleRunMode = async () => {
     setModeError(null);
-    const res = await commands.executeWritingModeCmd({
-      mode: selectedMode,
-      spoken_transcript: spokenInput,
-      selected_text: selectedMode === "edit" ? selectionInput : null,
-      target_language: selectedMode === "translate" ? targetLang : null,
-      app_category: selectedCategory,
-      tone: activeTone,
-    });
-    if (res.status === "ok") {
-      setModeResult(res.data);
-      if (selectedMode === "aside") {
-        const m = await commands.getMemoryBundleCmd();
-        if (m.status === "ok") setMemory(m.data);
+    try {
+      const res = await commands.executeWritingModeCmd({
+        mode: selectedMode,
+        spoken_transcript: spokenInput,
+        selected_text: selectedMode === "edit" ? selectionInput : null,
+        target_language: selectedMode === "translate" ? targetLang : null,
+        app_category: selectedCategory,
+        tone: activeTone,
+      });
+      if (res.status === "ok") {
+        setModeResult(res.data);
+        if (selectedMode === "aside") {
+          const m = await commands.getMemoryBundleCmd();
+          if (m.status === "ok") setMemory(m.data);
+          else setMemoryError(m.error);
+        }
+      } else {
+        setModeError(res.error);
       }
-    } else {
-      setModeError(res.error);
+    } catch (err) {
+      setModeError(err instanceof Error ? err.message : String(err));
     }
   };
 
   const handlePreviewAgent = async () => {
     setAgentError(null);
-    const res = await commands.prepareAgentDispatchCmd(
-      agentTarget,
-      agentPrompt,
-      null,
-      confirmHighRisk,
-    );
-    if (res.status === "ok") {
-      setAgentEnvelope(res.data);
-    } else {
-      setAgentError(res.error);
+    try {
+      const res = await commands.prepareAgentDispatchCmd(
+        agentTarget,
+        agentPrompt,
+        null,
+        confirmHighRisk,
+      );
+      if (res.status === "ok") {
+        setAgentEnvelope(res.data);
+      } else {
+        setAgentError(res.error);
+      }
+    } catch (err) {
+      setAgentError(err instanceof Error ? err.message : String(err));
     }
   };
 
   const handleRetentionChange = async (retention: MemoryRetentionMode) => {
     setMemoryError(null);
-    const res = await commands.setMemoryPrivacyCmd(
-      retention,
-      retention === "keep_nothing" ? false : (memory?.keep_audio ?? false),
-    );
-    if (res.status === "ok") {
-      setMemory(res.data);
-    } else {
-      setMemoryError(res.error);
+    try {
+      const res = await commands.setMemoryPrivacyCmd(
+        retention,
+        retention === "keep_nothing" ? false : (memory?.keep_audio ?? false),
+      );
+      if (res.status === "ok") {
+        setMemory(res.data);
+      } else {
+        setMemoryError(res.error);
+      }
+    } catch (err) {
+      setMemoryError(err instanceof Error ? err.message : String(err));
     }
   };
 
   const handleKeepAudioChange = async (keepAudio: boolean) => {
     setMemoryError(null);
-    const retention = memory?.retention_mode ?? "bounded7_days";
-    const res = await commands.setMemoryPrivacyCmd(retention, keepAudio);
-    if (res.status === "ok") {
-      setMemory(res.data);
-    } else {
-      setMemoryError(res.error);
+    try {
+      const retention = memory?.retention_mode ?? "bounded7_days";
+      const res = await commands.setMemoryPrivacyCmd(retention, keepAudio);
+      if (res.status === "ok") {
+        setMemory(res.data);
+      } else {
+        setMemoryError(res.error);
+      }
+    } catch (err) {
+      setMemoryError(err instanceof Error ? err.message : String(err));
     }
   };
 
   const handleAddSnippet = async () => {
     if (!snippetTrigger.trim() || !snippetExpansion.trim()) return;
     setMemoryError(null);
-    const res = await commands.upsertMemorySnippetCmd(
-      snippetTrigger,
-      snippetExpansion,
-    );
-    if (res.status === "ok") {
-      setMemory(res.data);
-      setSnippetTrigger("");
-      setSnippetExpansion("");
-    } else {
-      setMemoryError(res.error);
+    try {
+      const res = await commands.upsertMemorySnippetCmd(
+        snippetTrigger,
+        snippetExpansion,
+      );
+      if (res.status === "ok") {
+        setMemory(res.data);
+        setSnippetTrigger("");
+        setSnippetExpansion("");
+      } else {
+        setMemoryError(res.error);
+      }
+    } catch (err) {
+      setMemoryError(err instanceof Error ? err.message : String(err));
     }
   };
 
   const handleWipeMemory = async () => {
     setMemoryError(null);
-    const res = await commands.wipePersonalMemoryCmd();
-    if (res.status === "ok") {
-      setMemory(res.data);
-    } else {
-      setMemoryError(res.error);
+    try {
+      const res = await commands.wipePersonalMemoryCmd();
+      if (res.status === "ok") {
+        setMemory(res.data);
+      } else {
+        setMemoryError(res.error);
+      }
+    } catch (err) {
+      setMemoryError(err instanceof Error ? err.message : String(err));
     }
   };
 
